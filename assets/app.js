@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const state = { id: null, token: null, data: null, pos: null, gisReady: false, form: null, saving: false };
+const REGISTER_PAGE = /^\/register\/?$/.test(location.pathname);
 const NOT_LISTED = 'none';
 const NEAR_COUNT = 5;
 
@@ -76,6 +77,7 @@ function notice(text, kind) {
 
 // ---------- Page ----------
 async function load(text) {
+  if (REGISTER_PAGE) { registerPage(text); return; }
   state.form = null; state.data = null;
   notice(text);
   $('title').textContent = state.id || 'Sensor';
@@ -103,7 +105,8 @@ function startPage() {
     <p>Point your phone camera at the QR code on the sensor. Can't scan it? Type the number.</p>
     <form id="go"><label for="num">Sensor number</label>
     <input id="num" placeholder="S-0230" autocomplete="off" autocapitalize="characters" required>
-    <button class="full">Open sensor</button></form></div>`;
+    <button class="full">Open sensor</button></form></div>
+    <div class="card"><h2>New sensor?</h2><p>Sign it up to TTN or KPN and give it a number.</p><a class="btn" href="/register">Register a sensor</a></div>`;
   $('go').onsubmit = e => {
     e.preventDefault();
     const id = sensorId($('num').value) || sensorId('S-' + $('num').value.trim());
