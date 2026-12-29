@@ -135,6 +135,7 @@ function registeredPage(r) {
   $('title').textContent = r.id;
   $('app').innerHTML = `<div class="card"><h2>Registered on ${esc(NETWORK_TEXT[r.network] || r.network)}</h2>
     <p class="big">${esc(r.id)}</p><p>Put sticker <b>${esc(r.id)}</b> on this sensor. It is in the TUJP Database as "In stock".</p>
+    ${r.network === 'KPN' ? '<div class="msg warn" style="margin-top:14px"><b>One more step in KPN Things:</b> Flows → Payload formatter → Link device, and pick sensecap-s-' + Number(r.id.slice(2)) + '. Without this no data arrives.</div>' : ''}
     <button class="full" id="next">Register the next one</button></div>`;
   $('next').onclick = () => registerPage();
   window.scrollTo(0, 0);
