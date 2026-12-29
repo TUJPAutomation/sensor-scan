@@ -59,7 +59,7 @@ async function api(action, body) {
   if (!res.ok) throw new Error('Network error ' + res.status);
   return res.json();
 }
-const FIELD_TEXT = { project: 'Pick a project.', product: 'Pick the product again.', plant_layer: 'Pick a plant layer.',
+const FIELD_TEXT = { project: 'Pick a project.', product: 'Pick the product again.', product_type: 'Pick a product type.', plant_layer: 'Pick a plant layer.',
   location_note: 'The product is not in the list, so describe where the sensor is.',
   depth: 'Enter the depth in cm.', dev_eui: 'The Dev EUI needs 16 characters: 0-9 and A-F.' };
 function errorText(r) {
@@ -157,7 +157,9 @@ function placePage() {
   <div class="card"><h2>Project</h2><p class="muted" id="gpsText">Finding your location…</p>
     <label for="search">Search all projects</label><input id="search" type="search" autocomplete="off" placeholder="City or project name">
     <div class="choices" id="projects"></div></div>
-  <div class="card" id="productCard" hidden><h2>Product</h2><div class="choices" id="products"></div></div>
+  <div class="card" id="productCard" hidden><h2>Product</h2><div class="choices" id="products"></div>
+    <div id="typeBox" hidden><label for="type">Product type</label><select id="type"><option value="">Choose…</option>
+      ${(d.product_types || []).map(t => `<option value="${esc(t)}">${esc(t === 'Other / check' ? 'Other / not sure' : t)}</option>`).join('')}</select></div></div>
   <div class="card"><h2>Position</h2>
     <div class="cols"><div><label for="depth">Depth (cm)</label>
       <input id="depth" type="number" inputmode="numeric" min="1" max="200" value="${CONFIG.DEFAULT_DEPTH_CM}"></div>
@@ -171,7 +173,7 @@ function placePage() {
   </form>`;
   $('search').oninput = drawProjects;
   $('projects').onchange = e => { state.form.project = e.target.value; state.form.product = null; drawProducts(); drawGps(true); };
-  $('products').onchange = e => { state.form.product = e.target.value; };
+  $('products').onchange = e => { state.form.product = e.target.value; drawType(); };
   $('photo').onchange = () => {
     const file = $('photo').files[0]; $('preview').hidden = !file;
     if (file) $('preview').src = URL.createObjectURL(file);
@@ -203,8 +205,12 @@ function drawProducts() {
     [p.type, p.n_sensors ? p.n_sensors + (p.n_sensors === 1 ? ' sensor linked' : ' sensors linked') : 'no sensor yet'].filter(Boolean).join(' · '),
     p.id === state.form.product)).join('') +
     choice('product', NOT_LISTED, list.length ? 'Not in this list' : 'No products in the database yet',
-      list.length ? 'Describe the exact spot below' : 'Describe the product and exact spot below', state.form.product === NOT_LISTED);
+      'Pick the type and describe the exact spot below', state.form.product === NOT_LISTED);
+  drawType();
 }
+
+// Only asked when the product is not in the database.
+function drawType() { $('typeBox').hidden = state.form.product !== NOT_LISTED || !(state.data.product_types || []).length; }
 
 function locate() {
   const done = p => {
@@ -252,6 +258,7 @@ async function save() {
   const fail = t => notice(t, 'error');
   if (!f.project) return fail('Pick a project.');
   if (!f.product) return fail('Pick a product, or "Not in this list".');
+  if (!$('typeBox').hidden && !$('type').value) return fail(FIELD_TEXT.product_type);
   if (!(depth > 0 && depth <= 200)) return fail(FIELD_TEXT.depth);
   if (!$('layer').value) return fail(FIELD_TEXT.plant_layer);
   if (f.product === NOT_LISTED && !spot) return fail(FIELD_TEXT.location_note);
@@ -263,6 +270,7 @@ async function save() {
   }
   const fields = { project_id: f.project, product_id: f.product === NOT_LISTED ? '' : f.product, depth_cm: depth,
     plant_layer: $('layer').value, location_note: spot };
+  if (f.product === NOT_LISTED) fields.product_type = $('type').value;
   if ($('eui') && $('eui').value.trim()) fields.dev_eui = $('eui').value.trim();
   if ($('useGps').checked && state.pos) Object.assign(fields,
     { latitude: +state.pos.lat.toFixed(6), longitude: +state.pos.lon.toFixed(6), accuracy: state.pos.acc });
