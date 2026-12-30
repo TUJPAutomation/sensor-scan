@@ -65,7 +65,9 @@ const FIELD_TEXT = { project: 'Pick a project.', product: 'Pick the product agai
   depth: 'Enter the depth in cm.', dev_eui: 'The Dev EUI needs 16 characters: 0-9 and A-F.' };
 function errorText(r) {
   if (r.error === 'invalid_field') return FIELD_TEXT[r.field] || 'Check the form.';
-  return { already_placed: 'Someone already placed this sensor. Reload the page to see where.',
+  const where = r.where ? ' at ' + r.where : '';
+  return { already_placed: 'This sensor is already placed' + where + '. Nothing was saved.',
+    assigned_elsewhere: 'This sensor is already assigned to ' + (r.where || 'another project') + '. Nothing was saved.',
     not_found: 'This number is not in the TUJP Database. Add the sensor there first.',
     dev_eui_in_use: 'This Dev EUI already belongs to another sensor. Check the sticker.'
   }[r.error] || 'Something went wrong: ' + (r.detail || r.error);
@@ -125,11 +127,21 @@ function rows(list) {
 
 function detailsPage() {
   const s = state.data.sensor;
-  $('app').innerHTML = `<div class="card"><div class="row"><h2>Where it is</h2><span class="pill">${esc(s.status || 'No status')}</span></div>
-    ${rows([['Project', s.project_name], ['Product', s.product_label], ['Exact spot', s.location_note], ['Depth', s.depth],
-      ['Plant layer', s.plant_layer], ['Since', s.valid_from], ['Dev EUI', s.dev_eui.toUpperCase()]])}</div>
+  const known = s.project_name || s.project_id, old = /old|broken|lost/i.test(s.status);
+  $('app').innerHTML = `${locationCard(!known ? 'No location known' : old ? 'Last known place' : 'Already assigned')}
     <div class="card"><h2>Moving or replacing it?</h2>
-    <p>This page only places sensors that are in stock, planned or ordered. Change this one in the TUJP Database for now.</p></div>`;
+    <p>You can't place this sensor again here. Change it in the TUJP Database for now.</p></div>`;
+}
+
+// Where the database says the sensor is, for every sensor that belongs somewhere.
+function locationCard(title) {
+  const s = state.data.sensor, known = s.project_name || s.project_id;
+  const gps = typeof s.lat === 'number' && typeof s.lon === 'number';
+  return `<div class="card"><div class="row"><h2>${esc(title)}</h2><span class="pill">${esc(s.status || 'No status')}</span></div>
+    ${known ? '' : '<p>The database has no project for this sensor. Find out where it is before you use it.</p>'}
+    ${rows([['Project', known], ['Product', s.product_label], ['Exact spot', s.location_note], ['Depth', s.depth],
+      ['Plant layer', s.plant_layer], ['Since', s.valid_from], ['BlockBax name', s.blockbax_name], ['Dev EUI', s.dev_eui.toUpperCase()]])}
+    ${gps ? `<p><a href="https://www.google.com/maps?q=${s.lat},${s.lon}" target="_blank" rel="noopener">Open on the map</a></p>` : ''}</div>`;
 }
 
 // ---------- Placing ----------
@@ -148,17 +160,19 @@ function choice(group, value, title, sub, checked) {
 
 function placePage() {
   const d = state.data, s = d.sensor;
-  const planned = s.status !== 'In stock' && d.projects.some(p => p.id === s.project_id);
+  const planned = d.assigned && d.projects.some(p => p.id === d.assigned);
   state.form = { project: planned ? s.project_id : null, product: planned ? s.product_id || null : null, photo: null };
   $('app').innerHTML = `
-  <div class="card"><div class="row"><h2>Place this sensor</h2><span class="pill">${esc(s.status)}</span></div>
+  ${locationCard(planned ? 'Already assigned' : 'Not assigned yet')}
+  <div class="card"><div class="row"><h2>${planned ? 'Installing it there now?' : 'Place this sensor'}</h2></div>
+    ${planned ? '<p>You can only place it at the project it is assigned to. Going somewhere else? Change the project in the TUJP Database first.</p>' : ''}
     ${s.dev_eui ? `<p>Check the label on the sensor. Its Dev EUI should be<br><code>${esc(s.dev_eui.toUpperCase())}</code></p>`
       : `<p>The database has no Dev EUI for this sensor. Copy it from the label, otherwise its readings can't be linked.</p>
          <label for="eui">Dev EUI (16 characters)</label><input id="eui" autocomplete="off" autocapitalize="characters" spellcheck="false">`}
   </div>
   <form id="place" novalidate>
   <div class="card"><h2>Project</h2><p class="muted" id="gpsText">Finding your location…</p>
-    <label for="search">Search all projects</label><input id="search" type="search" autocomplete="off" placeholder="City or project name">
+    <div${planned ? ' hidden' : ''}><label for="search">Search all projects</label><input id="search" type="search" autocomplete="off" placeholder="City or project name"></div>
     <div class="choices" id="projects"></div></div>
   <div class="card" id="productCard" hidden><h2>Product</h2><div class="choices" id="products"></div>
     <div id="typeBox" hidden><label for="type">Product type</label><select id="type"><option value="">Choose…</option>
@@ -219,7 +233,8 @@ function locate() {
   const done = p => {
     if (!state.form) return;
     state.pos = p; drawProjects(); drawGps(true);
-    $('gpsText').textContent = p ? `Nearest first. Your location is accurate to about ${Math.round(p.acc)} m.`
+    if (state.data.assigned) $('gpsText').textContent = p ? `Your location is accurate to about ${Math.round(p.acc)} m.` : 'No location available.';
+    else $('gpsText').textContent = p ? `Nearest first. Your location is accurate to about ${Math.round(p.acc)} m.`
       : 'No location available. Search for the project instead.';
   };
   if (!navigator.geolocation) return done(null);
